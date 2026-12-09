@@ -106,6 +106,35 @@ for relative, lang, direction in (("privacy/index.html", "ar", "rtl"), ("en/priv
             local /= "index.html"
         assert local.is_file(), f"Broken local reference: {relative} -> {ref}"
 
+for relative, lang, direction, cross_link in (
+    ("terms/index.html", "ar", "rtl", "/privacy/"),
+    ("en/terms/index.html", "en", "ltr", "/en/privacy/"),
+):
+    path = ROOT / relative
+    content = path.read_text(encoding="utf-8")
+    page = Page()
+    page.feed(content)
+    assert page.html.get("lang") == lang and page.html.get("dir") == direction, relative
+    assert page.named_meta.get("description"), relative
+    assert "info@athrtk.com" in content, relative
+    # The privacy notice is part of the terms, and each reader stays in their own language.
+    assert cross_link in page.refs, relative
+    assert "https://athrtk.com/" + relative.replace("index.html", "") in content, relative
+    # Ten clauses, numbered in Latin digits like the rest of the site.
+    assert content.count("<h2>") == 10, relative
+    for clause in range(1, 11):
+        assert ">%d." % clause in content or ">%d. " % clause in content, (relative, clause)
+    for ref in page.refs:
+        if ref.startswith(("http:", "https:", "mailto:", "#")):
+            continue
+        url = urlsplit(ref)
+        if not url.path:
+            continue
+        local = ROOT / url.path.lstrip("/") if url.path.startswith("/") else path.parent / url.path
+        if local.is_dir():
+            local /= "index.html"
+        assert local.is_file(), f"Broken local reference: {relative} -> {ref}"
+
 for filename in ("robots.txt", "sitemap.xml", "assets/athar-icon.svg", "assets/og.png", "assets/athar-pattern-chevron-clean.svg", "assets/athar-pattern-strata-light.svg", "assets/cairo-arabic.woff2", "assets/cairo-latin.woff2", "assets/Cairo-OFL.txt"):
     assert (ROOT / filename).is_file(), filename
 assert not (ROOT / "assets" / "athar-pattern-primary-light.svg").exists(), "Flawed source pattern copied to site"
@@ -115,7 +144,12 @@ for private_suffix in (".docx", ".pdf", ".env"):
     assert not list(ROOT.rglob("*" + private_suffix)), private_suffix
 public_text = "\n".join(p.read_text(encoding="utf-8", errors="ignore") for p in ROOT.rglob("*") if p.suffix in (".html", ".xml", ".txt", ".css"))
 for page in ROOT.rglob('*.html'):
-    assert not re.search(r'[\u2196-\u2199]',page.read_text(encoding='utf-8')), f"Emoji-capable arrow in {page.name}"
+    text = page.read_text(encoding='utf-8')
+    assert not re.search(r'[\u2196-\u2199]', text), f"Emoji-capable arrow in {page.name}"
+    # The site writes numerals in Latin digits in both languages.
+    assert not re.search(r'[\u0660-\u0669]', text), f"Arabic-Indic digit in {page.name}"
+    # Draft and plan markers belong in the working documents, not on a public page.
+    assert not re.search(r'[\u26a0\u26d4\u2b50]', text), f"Internal register marker in {page.name}"
 for disallowed_field in ("tel:", '"telephone"', '"streetAddress"', '"postalCode"', '"legalName"'):
     assert disallowed_field not in public_text, disallowed_field
 assert not re.search(r"\+966[\s\d-]{7,}", public_text), "Public phone number found"
