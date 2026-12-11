@@ -107,6 +107,34 @@ for relative, lang, direction in (("privacy/index.html", "ar", "rtl"), ("en/priv
         assert local.is_file(), f"Broken local reference: {relative} -> {ref}"
 
 for relative, lang, direction, cross_link in (
+    ("data-deletion/index.html", "ar", "rtl", "/privacy/"),
+    ("en/data-deletion/index.html", "en", "ltr", "/en/privacy/"),
+):
+    path = ROOT / relative
+    content = path.read_text(encoding="utf-8")
+    page = Page()
+    page.feed(content)
+    assert page.html.get("lang") == lang and page.html.get("dir") == direction, relative
+    assert page.named_meta.get("description"), relative
+    assert "info@athrtk.com" in content, relative
+    # Meta and TikTok send people here, so the page must say the retention period
+    # and the deletion-request window, and point to the privacy notice.
+    assert cross_link in page.refs, relative
+    assert "30" in content, relative
+    assert ("خمسة أيام عمل" if lang == "ar" else "five working days") in content, relative
+    assert "https://athrtk.com/" + relative.replace("index.html", "") in content, relative
+    for ref in page.refs:
+        if ref.startswith(("http:", "https:", "mailto:", "#")):
+            continue
+        url = urlsplit(ref)
+        if not url.path:
+            continue
+        local = ROOT / url.path.lstrip("/") if url.path.startswith("/") else path.parent / url.path
+        if local.is_dir():
+            local /= "index.html"
+        assert local.is_file(), f"Broken local reference: {relative} -> {ref}"
+
+for relative, lang, direction, cross_link in (
     ("terms/index.html", "ar", "rtl", "/privacy/"),
     ("en/terms/index.html", "en", "ltr", "/en/privacy/"),
 ):
